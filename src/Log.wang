@@ -1,0 +1,154 @@
+// wang-log — in-memory structured logger with levels, derived fields and formatters.
+
+static const LevelDebug: int64 = 10;
+static const LevelInfo: int64 = 20;
+static const LevelWarn: int64 = 30;
+static const LevelError: int64 = 40;
+
+fn ParseLevel(name: string) -> int64 {
+    const s: string = name.Trim().ToLower();
+    if (s == "debug") { return LevelDebug; }
+    if (s == "info") { return LevelInfo; }
+    if (s == "warn") { return LevelWarn; }
+    if (s == "error") { return LevelError; }
+    return LevelInfo;
+}
+
+fn LevelName(level: int64) -> string {
+    if (level <= LevelDebug) { return "DEBUG"; }
+    if (level <= LevelInfo) { return "INFO"; }
+    if (level <= LevelWarn) { return "WARN"; }
+    return "ERROR";
+}
+
+pub class Record {
+    Logger: string;
+    Level: string;
+    Message: string;
+    Fields: Map<string, string>;
+
+    pub fn Field(key: string) -> string {
+        if (self.Fields.Has(key)) { return self.Fields.Get(key); }
+        return "";
+    }
+
+    pub fn Format() -> string {
+        var out: string = self.Level + " " + self.Logger + " " + self.Message;
+        const keys: [string] = self.Fields.Keys();
+        var i: int64 = 0;
+        while (i < keys.Len()) {
+            const key: string = keys[i];
+            out += " " + key + "=" + self.Fields.Get(key);
+            i += 1;
+        }
+        return out;
+    }
+
+    pub fn FormatJson() -> string {
+        const root = Json.Object();
+        Json.Put(root, "level", Json.FromString(self.Level));
+        Json.Put(root, "logger", Json.FromString(self.Logger));
+        Json.Put(root, "message", Json.FromString(self.Message));
+        const fields = Json.Object();
+        const keys = self.Fields.Keys();
+        var i: int64 = 0;
+        while (i < keys.Len()) {
+            const key = keys[i];
+            Json.Put(fields, key, Json.FromString(self.Fields.Get(key)));
+            i += 1;
+        }
+        Json.Put(root, "fields", fields);
+        return Json.Stringify(root);
+    }
+}
+
+pub class LogSink { Records: List<Record>; }
+
+pub class Logger {
+    Name: string;
+    MinLevel: int64;
+    Fields: Map<string, string>;
+    Sink: Rc<LogSink>;
+
+    fn Emit(level: int64, message: string, extra: Map<string, string>) -> void {
+        if (level < self.MinLevel) { return; }
+        const merged: Map<string, string> = Map.New();
+        const baseKeys: [string] = self.Fields.Keys();
+        var i: int64 = 0;
+        while (i < baseKeys.Len()) {
+            const k: string = baseKeys[i];
+            merged.Set(k, self.Fields.Get(k));
+            i += 1;
+        }
+        const extraKeys: [string] = extra.Keys();
+        i = 0;
+        while (i < extraKeys.Len()) {
+            const k: string = extraKeys[i];
+            merged.Set(k, extra.Get(k));
+            i += 1;
+        }
+        const rec = new Record {
+            Logger: self.Name, Level: LevelName(level), Message: message, Fields: merged
+        };
+        self.Sink.Get().Records.Push(rec);
+    }
+
+    fn NoFields() -> Map<string, string> { return Map.New(); }
+
+    pub fn Debug(message: string) -> void { self.Emit(LevelDebug, message, self.NoFields()); }
+    pub fn Info(message: string) -> void { self.Emit(LevelInfo, message, self.NoFields()); }
+    pub fn Warn(message: string) -> void { self.Emit(LevelWarn, message, self.NoFields()); }
+    pub fn Error(message: string) -> void { self.Emit(LevelError, message, self.NoFields()); }
+
+    pub fn InfoWith(message: string, extra: Map<string, string>) -> void {
+        self.Emit(LevelInfo, message, extra);
+    }
+    pub fn ErrorWith(message: string, extra: Map<string, string>) -> void {
+        self.Emit(LevelError, message, extra);
+    }
+
+    // Derived logger copies current fields and adds one; original is unchanged.
+    pub fn WithField(key: string, value: string) -> Logger {
+        const copy: Map<string, string> = Map.New();
+        const keys: [string] = self.Fields.Keys();
+        var i: int64 = 0;
+        while (i < keys.Len()) {
+            const k: string = keys[i];
+            copy.Set(k, self.Fields.Get(k));
+            i += 1;
+        }
+        copy.Set(key, value);
+        return new Logger {
+            Name: self.Name, MinLevel: self.MinLevel, Fields: copy, Sink: self.Sink.Clone()
+        };
+    }
+
+    pub fn SetLevel(name: string) -> void { self.MinLevel = ParseLevel(name); }
+    pub fn Count() -> int64 { return self.Sink.Get().Records.Len(); }
+    pub fn Last() -> Record {
+        if (self.Sink.Get().Records.Len() == 0) {
+            return new Record {
+                Logger: self.Name, Level: "", Message: "", Fields: Map.New()
+            };
+        }
+        const latest = self.Sink.Get().Records.Get(self.Sink.Get().Records.Len() as int32 - 1);
+        const fields: Map<string, string> = Map.New();
+        const keys = latest.Fields.Keys();
+        var i: int64 = 0;
+        while (i < keys.Len()) {
+            const key = keys[i]; fields.Set(key, latest.Field(key)); i += 1;
+        }
+        return new Record { Logger: latest.Logger, Level: latest.Level, Message: latest.Message, Fields: fields };
+    }
+    pub fn Clear() -> void {
+        while (self.Sink.Get().Records.Len() > 0) {
+            const _ = self.Sink.Get().Records.Pop();
+        }
+    }
+}
+
+pub fn New(name: string, level: string) -> Logger {
+    return new Logger {
+        Name: name, MinLevel: ParseLevel(level), Fields: Map.New(), Sink: Rc.New(new LogSink { Records: List.New() })
+    };
+}

@@ -1,8 +1,8 @@
-import "../src/lib.wang" as log;
+import "../src/Log.wang" as StructuredLog;
 
 @Test
-fn filters_by_minimum_level() {
-    let l = log.New("game", "warn");
+fn FiltersByMinimumLevel() {
+    const l = StructuredLog.New("game", "warn");
     l.Debug("skip debug");
     l.Info("skip info");
     l.Warn("keep warn");
@@ -13,34 +13,34 @@ fn filters_by_minimum_level() {
 }
 
 @Test
-fn formats_plain_and_fields() {
-    let l = log.New("net", "info");
-    let extra: Map<string, string> = Map.New();
+fn FormatsPlainAndFields() {
+    const l = StructuredLog.New("net", "info");
+    const extra: Map<string, string> = Map.New();
     extra.Set("peer", "127.0.0.1");
     extra.Set("rtt", "12");
     l.InfoWith("connected", extra);
-    let rec = l.Last();
+    const rec = l.Last();
     AssertEq(rec.Field("peer"), "127.0.0.1");
     AssertEq(rec.Field("missing"), "");
     AssertEq(rec.Format(), "INFO net connected peer=127.0.0.1 rtt=12");
 }
 
 @Test
-fn derived_logger_inherits_fields() {
-    let root = log.New("game", "debug");
-    let scoped = root.WithField("app", "demo");
+fn DerivedLoggerInheritsFields() {
+    const root = StructuredLog.New("game", "debug");
+    const scoped = root.WithField("app", "demo");
     scoped.Info("boot");
-    let child = scoped.WithField("seat", "p1");
+    const child = scoped.WithField("seat", "p1");
     child.Info("join");
-    let rec = root.Last();
+    const rec = root.Last();
     AssertEq(rec.Field("app"), "demo");
     AssertEq(rec.Field("seat"), "p1");
     AssertEq(rec.Field("peer"), "");
 }
 
 @Test
-fn levels_can_change_and_clear() {
-    let l = log.New("x", "error");
+fn LevelsCanChangeAndClear() {
+    const l = StructuredLog.New("x", "error");
     l.Info("dropped");
     AssertEq(l.Count(), 0);
     l.SetLevel("debug");
@@ -50,4 +50,18 @@ fn levels_can_change_and_clear() {
     l.Clear();
     AssertEq(l.Count(), 0);
     AssertEq(l.Last().Message, "");
+}
+
+@Test fn StructuredJsonEscapesAndCopyDoesNotMutateSink() {
+    const logger = StructuredLog.New("quoted\"logger", "info");
+    const fields: Map<string, string> = Map.New();
+    fields.Set("literal.key", "line\nquote\"");
+    logger.InfoWith("message\n", fields);
+    const record = logger.Last();
+    const parsed = Json.Parse(record.FormatJson());
+    AssertEq(Json.AsString(Json.Get(parsed, "logger")), "quoted\"logger");
+    AssertEq(Json.AsString(Json.Get(parsed, "message")), "message\n");
+    AssertEq(Json.Stringify(Json.Get(parsed, "fields")), r#"{"literal.key":"line\nquote\""}"#);
+    fields.Set("literal.key", "changed");
+    AssertEq(logger.Last().Field("literal.key"), "line\nquote\"");
 }

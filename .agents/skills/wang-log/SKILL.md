@@ -1,32 +1,25 @@
 ---
 name: wang-log
-description: "Build structured in-memory logs with levels and contextual fields."
+description: "In-memory structured logger with level filtering."
 ---
 
-<!-- wang-library-agent-skill:v1 -->
 # wang-log
 
-Use the exact package API, not a guessed standard-library equivalent.
+- Main development manifest 0.2.0, entry src/Log.wang, alias StructuredLog. Verify exact current commit and retain the lock; historical tags remain immutable.
+- Read wang.toml, src/Log.wang, README and AGENTS before use.
+- Consumer dependency: StructuredLog = { git = "https://github.com/neko233-com/wang-log", branch = "main" }; import StructuredLog;. No dependencies; no legacy aliases.
 
-- Package: `wang-log`, manifest version `0.1.0`, entry `src/lib.wang`.
-- Source revision: `eb69981f7acfca8ea86bd4f6f22f7c64046932e9` (reviewed source, not a release tag).
-- Catalog source evidence: `v0.1.0` (historical proof may differ from the source revision).
-- Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
-- Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
-- For a new consumer, the named-ref descriptor is `log = { git = "https://github.com/neko233-com/wang-log", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import log;`. Do not silently update an existing lock.
+## API and boundaries
 
-## Choose the API
+In-memory structured logger with level filtering. Derived loggers use an explicit checked Rc shared sink and copy contextual fields. Last returns an independent record snapshot; FormatJson preserves literal keys and escapes quotes/newlines. Unknown level names retain the INFO default. Not a durable logging service; redact sensitive fields and bound collection lifetime.
 
-`New`, `Field`, `WithField`, `FormatJson`, `SetLevel`, `Last`
+## Targeted local verification
 
-- Attach explicit structured fields and filter levels; serialize only appropriate safe records.
+```sh
+wang check .
+wang test tests/Log.test.wang --strict -j 1
+wang test tests/Log.test.wang --strict --wbc -j 1
+wang test tests/Log.test.wang --strict --native -j 1
+```
 
-## Boundaries
-
-- In-memory logger, no durable collector guarantee; redact credentials, personal data and raw provider replies.
-
-## Local validation
-
-- Start with `wang check .`; run only the affected existing test group(s): `tests/Log.test.wang`.
-- Example from repo root: `wang test tests/Log.test.wang --strict -j 1` and `wang test tests/Log.test.wang --strict --native -j 1`. These are commands, not new verification receipts. Use only the changed test group during development; use explicit synthetic/local service fixtures and remove only owned scratch processes/files.
-- If the checked compiler or dependency rejects older syntax, migrate intentionally with tests; never disable ownership to hide a diagnostic. Do not claim TLS, live service, platform or production acceptance beyond actual evidence.
+Mac arm64, CWANG=0, exact strict Wang compiler SHA256 19f2689062bb47d7bda30414ebe1b4c352696c47faf16c166d863b6e27d1cc55: 5/5 each on source VM, complete WBC (no fallback), and stock native AOT. Use bounded synthetic fixtures, reuse valid caches, remove owned scratch, avoid unrelated processes/network or GitHub Actions. No cross-platform/production claim beyond actual receipts.

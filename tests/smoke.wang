@@ -1,8 +1,8 @@
-import "../src/lib.wang" as log;
+import "../src/Log.wang" as StructuredLog;
 
 fn main() {
-    let l = log.New("game", "info");
-    let child = l.WithField("seat", "p1");
+    const l = StructuredLog.New("game", "info");
+    const child = l.WithField("seat", "p1");
     child.Info("join");
     Io.Println(l.Last().Format());
 }
